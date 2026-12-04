@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📋 ClipNest
+# ClipNest
 
 **A Windows 11 style clipboard history for Linux. Press `Super + V` and paste anything you copied earlier.**
 
@@ -12,18 +12,18 @@ Keeps a history of text and images, with built-in emoji and symbol pickers. Simi
 
 ---
 
-## ✨ Features
+## Features
 
 - **Clipboard history**: every text and image you copy is saved, including Print Screen screenshots.
 - **Super + V popup**: opens a small window. Pick an item and it is **pasted straight into the app you were typing in**.
 - **Pin favourites**: pinned items stay at the top and are never deleted automatically.
 - **Search**: just start typing to filter your history.
-- **Emoji 😀 and symbols Ω**: pick from tabs. Your clipboard is restored afterwards.
+- **Emoji and symbols**: pick from tabs. Your clipboard is restored afterwards.
 - **Private by design**: everything stays on your computer. Passwords copied from password managers (KeePassXC, Bitwarden, 1Password…) are **never** saved.
 - **Lightweight**: one small Python/GTK4 background service. It starts when you log in and restarts itself if it crashes.
 - **No duplicates**: copying the same thing again moves it to the top.
 
-## 🖥️ Requirements
+## Requirements
 
 | | |
 |---|---|
@@ -31,11 +31,11 @@ Keeps a history of text and images, with built-in emoji and symbol pickers. Simi
 | **Desktop** | **GNOME** (Wayland or X11). The `Super + V` shortcut is set up automatically for GNOME. |
 | **Needs** | Python 3, GTK 4.12+, libadwaita 1.4+. The installer installs these for you. |
 
-> On other desktops (KDE, XFCE…), the app still runs, but you have to add the `Super + V` shortcut yourself ([see below](#-other-desktops-kde-xfce-)).
+> On other desktops (KDE, XFCE…), the app still runs, but you have to add the `Super + V` shortcut yourself ([see below](#other-desktops-kde-xfce)).
 
 ---
 
-## 🚀 Installation (step by step)
+## Installation (step by step)
 
 ### Step 1: Open a terminal
 
@@ -81,7 +81,7 @@ When it finishes you will see:
 
 This makes sure automatic pasting works. Until you do, ClipNest copies the item and shows a *"Copied, press Ctrl+V"* notification instead.
 
-### Step 6: Try it! 🎉
+### Step 6: Try it
 
 1. Copy a few things (`Ctrl + C`).
 2. Press **`Super + V`** (the **Windows key** + **V**).
@@ -89,23 +89,23 @@ This makes sure automatic pasting works. Until you do, ClipNest copies the item 
 
 You can also open it from your apps menu: search for **Clipboard History**.
 
-> 💡 **Tip:** you can delete the downloaded `clipnest` folder after installing. The app has been copied to your home folder.
+> **Tip:** you can delete the downloaded `clipnest` folder after installing. The app has been copied to your home folder.
 
 ---
 
-## ⌨️ How to use
+## How to use
 
 | Action | How |
 |---|---|
 | Open / close | **Super + V** (or *Clipboard History* in the apps menu) |
 | Move between items | **↑ / ↓** |
 | Paste an item | **Enter** or click it |
-| Delete an item | **Delete** key or the 🗑 button |
-| Pin / unpin | 📌 button or **Ctrl + P** |
+| Delete an item | **Delete** key or the trash button |
+| Pin / unpin | pin button or **Ctrl + P** |
 | Search | just start typing |
 | Close | **Esc** or click outside |
 | Emoji / symbols | the **Emoji** and **Symbols** tabs |
-| Settings | the ⚙ button |
+| Settings | the gear button |
 
 <p align="center">
   <img src="docs/screenshots/clipboard.png" width="250" alt="Clipboard history">
@@ -117,7 +117,7 @@ You can also open it from your apps menu: search for **Clipboard History**.
 
 ### Settings
 
-Click ⚙ in the popup to:
+Click the gear button in the popup to:
 
 - **Pause history**: stop recording for a while (e.g. when copying sensitive data).
 - **Paste automatically**: turn auto-paste on or off.
@@ -139,7 +139,7 @@ If `clipboard-manager` is "not found", run `~/.local/bin/clipboard-manager` inst
 
 ---
 
-## 🔄 Updating
+## Updating
 
 ```bash
 cd clipnest            # the folder you cloned (clone it again if you deleted it)
@@ -149,7 +149,7 @@ git pull
 
 Your history and settings are kept.
 
-## 🗑️ Uninstalling
+## Uninstalling
 
 ```bash
 ~/.local/share/clipboard-manager/uninstall.sh            # remove the app, keep your history
@@ -160,14 +160,14 @@ This stops the service, removes the app, and gives `Super + V` back to GNOME.
 
 ---
 
-## 🧩 Other desktops (KDE, XFCE…)
+## Other desktops (KDE, XFCE…)
 
 The installer's package and service steps work anywhere `apt` and `systemd` are available, but the automatic `Super + V` binding is GNOME-only. On other desktops, open your system's **Keyboard Shortcuts** settings and add a custom shortcut:
 
 - **Command:** `~/.local/bin/clipboard-manager --toggle`
 - **Shortcut:** `Super + V`
 
-## 🛠️ Troubleshooting
+## Troubleshooting
 
 <details>
 <summary><b>Super + V does nothing</b></summary>
@@ -183,13 +183,13 @@ Then check **Settings → Keyboard → Keyboard Shortcuts → Custom Shortcuts**
 <details>
 <summary><b>Items are copied but not pasted automatically</b></summary>
 
-Log out and back in once after installing. Open ⚙ Settings and check **Auto-paste status**. It should say *"Working"*.
+Log out and back in once after installing. Open Settings (gear button) and check **Auto-paste status**. It should say *"Working"*.
 </details>
 
 <details>
 <summary><b>Pasting into the terminal doesn't work</b></summary>
 
-Terminals use `Ctrl + Shift + V`. Change **Paste with** in ⚙ Settings.
+Terminals use `Ctrl + Shift + V`. Change **Paste with** in Settings.
 </details>
 
 <details>
@@ -204,7 +204,7 @@ Open an [issue](https://github.com/Adetayo224/clipnest/issues) and include the o
 
 ---
 
-## 📁 Where things are stored
+## Where things are stored
 
 | What | Path |
 |---|---|
@@ -214,16 +214,16 @@ Open an [issue](https://github.com/Adetayo224/clipnest/issues) and include the o
 | Settings | `~/.config/clipboard-manager/config.json` |
 | Background service | `~/.config/systemd/user/clipboard-manager.service` |
 
-## ⚙️ How it works (for the curious)
+## How it works (for the curious)
 
 - GNOME on Wayland doesn't let background apps watch the clipboard, so ClipNest runs as an XWayland client (`GDK_BACKEND=x11`). GNOME mirrors the clipboard between Wayland and X11 both ways.
 - Wayland apps can't type into other windows, so for auto-paste ClipNest opens a virtual keyboard on `/dev/uinput` (via `python3-evdev`) and presses `Ctrl+V` after the popup closes. Your login session gets access through a `udev` `uaccess` rule.
 - Built with Python, GTK 4, libadwaita and SQLite.
 
-## 🤝 Contributing
+## Contributing
 
 Issues and pull requests are welcome! Fork the repo, make your change, and open a PR.
 
-## 📄 License
+## License
 
 [MIT](LICENSE): free to use, modify and share.
