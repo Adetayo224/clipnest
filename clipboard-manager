@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Launcher for the clipboard manager popup. The daemon (systemd user service)
+# owns the window; this script just asks it over D-Bus to show/toggle it.
+APP_ID=io.github.clipman.ClipboardManager
+OBJ=/io/github/clipman/ClipboardManager
+SERVICE=clipboard-manager.service
+
+call() {
+    gdbus call --session --dest "$APP_ID" --object-path "$OBJ" \
+        --method org.freedesktop.Application.ActivateAction "$1" '[]' '{}' >/dev/null 2>&1
+}
+
+case "${1:---show}" in
+    --show)     action=show ;;
+    --toggle)   action=toggle ;;
+    --settings) action=settings ;;
+    --status)   exec systemctl --user status "$SERVICE" ;;
+    --restart)  exec systemctl --user restart "$SERVICE" ;;
+    --log)      exec journalctl --user -u "$SERVICE" -n 50 --no-pager ;;
+    -h|--help)
+        echo "usage: clipboard-manager [--show|--toggle|--settings|--status|--restart|--log]"
+        exit 0 ;;
+    *) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
+esac
+
+call "$action" && exit 0
+# daemon not running: start it and retry for up to 5 s
+systemctl --user start "$SERVICE" 2>/dev/null
+for _ in $(seq 50); do
+    sleep 0.1
+    call "$action" && exit 0
+done
+echo "clipboard-manager: the background service is not responding (see: clipboard-manager --log)" >&2
+exit 1

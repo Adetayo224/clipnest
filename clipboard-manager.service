@@ -1,0 +1,19 @@
+[Unit]
+Description=Clipboard history manager (Super+V)
+Documentation=file://%h/.local/share/clipboard-manager/README.md
+PartOf=graphical-session.target
+After=graphical-session.target
+# XWayland may still be starting at login; allow a few quick retries
+StartLimitIntervalSec=120
+StartLimitBurst=20
+
+[Service]
+Type=dbus
+BusName=io.github.clipman.ClipboardManager
+Environment=GDK_BACKEND=x11
+ExecStart=/usr/bin/python3 %h/.local/share/clipboard-manager/app/main.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
