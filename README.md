@@ -16,6 +16,7 @@ Keeps a history of text and images, with built-in emoji and symbol pickers. Simi
 
 - **Clipboard history**: every text and image you copy is saved, including Print Screen screenshots.
 - **Super + V popup**: opens a small window. Pick an item and it is **pasted straight into the app you were typing in**.
+- **Move it anywhere**: drag the popup out of the way. It remembers where you put it.
 - **Pin favourites**: pinned items stay at the top and are never deleted automatically.
 - **Search**: just start typing to filter your history.
 - **Emoji and symbols**: pick from tabs. Your clipboard is restored afterwards.
@@ -98,6 +99,7 @@ You can also open it from your apps menu: search for **Clipboard History**.
 | Action | How |
 |---|---|
 | Open / close | **Super + V** (or *Clipboard History* in the apps menu) |
+| Move the popup | click and drag it anywhere (the bar at the top, empty space or an item). It opens in the same place next time. |
 | Move between items | **↑ / ↓** |
 | Paste an item | **Enter** or click it |
 | Delete an item | **Delete** key or the trash button |
@@ -123,6 +125,7 @@ Click the gear button in the popup to:
 - **Paste automatically**: turn auto-paste on or off.
 - **Paste with**: `Ctrl+V` (default), `Ctrl+Shift+V` (best if you mostly paste into **terminals**) or `Shift+Insert`.
 - **History limit**: how many items to keep (default 100; pinned items don't count).
+- **Position**: click **Center** to put the popup back in the middle of the screen after you have moved it.
 
 ### Command line
 

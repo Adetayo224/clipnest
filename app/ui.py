@@ -32,6 +32,8 @@ list.clip-list > row:selected .clip-card { background: alpha(@accent_bg_color, 0
 .cat-btn { font-size: 16px; min-width: 32px; min-height: 30px; padding: 0 2px; }
 flowbox { background: none; }
 flowbox > flowboxchild { padding: 0; }
+.grip { min-width: 36px; min-height: 4px; border-radius: 2px; margin-top: 6px;
+        background: alpha(currentColor, 0.25); }
 """
 
 WIDTH, HEIGHT = 380, 520
@@ -105,7 +107,12 @@ class PopupWindow(Adw.ApplicationWindow):
             Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.set_content(root)
+        # Press and drag anywhere that isn't a button or text field to move the popup.
+        # Plain clicks still work as before; only a drag moves the window.
+        self.set_content(Gtk.WindowHandle(child=root))
+        root.append(Gtk.Box(css_classes=["grip"], halign=Gtk.Align.CENTER,
+                            tooltip_text="Drag to move"))
+        self._placed = None  # where we last put the window, to notice when it was dragged
 
         # --- tab bar ---------------------------------------------------
         bar = Gtk.Box(spacing=4, css_classes=["tabbar"])
@@ -289,6 +296,13 @@ class PopupWindow(Adw.ApplicationWindow):
                                lambda r, _p: self.app.set_config("history_limit", int(r.get_value())))
         group.add(self.limit_row)
 
+        self.position_row = Adw.ActionRow(title="Position")
+        self.center_btn = Gtk.Button(label="Center", valign=Gtk.Align.CENTER,
+                                     tooltip_text="Open in the middle of the screen again")
+        self.center_btn.connect("clicked", lambda *_: self._reset_position())
+        self.position_row.add_suffix(self.center_btn)
+        group.add(self.position_row)
+
         self.status_row = Adw.ActionRow(title="Auto-paste status")
         group.add(self.status_row)
         page.add(group)
@@ -302,6 +316,10 @@ class PopupWindow(Adw.ApplicationWindow):
         self.key_buttons.get(cfg["paste_keys"], self.key_buttons["ctrl+v"]).set_active(True)
         self.limit_row.set_value(cfg["history_limit"])
         self.banner.set_revealed(bool(cfg["paused"]))
+        moved = cfg["popup_position"] is not None
+        self.position_row.set_subtitle("Opens where you last moved it" if moved
+                                       else "Drag the popup to move it")
+        self.center_btn.set_sensitive(moved)
         if self.app.paster.available:
             self.status_row.set_subtitle("Working (virtual keyboard ready)")
         else:
@@ -337,33 +355,63 @@ class PopupWindow(Adw.ApplicationWindow):
         self.tabs["clipboard"].set_active(True)
         self.stack.set_visible_child_name("clipboard")
         self.clip_scroller.get_vadjustment().set_value(0)
-        self.set_opacity(0)  # stay invisible until centred, so the window doesn't jump
+        self.set_opacity(0)  # stay invisible until placed, so the window doesn't jump
         self.present()
         GLib.timeout_add(30, self._center)
         self.focus_first_row()
 
+    def _xid(self):
+        gi.require_version("GdkX11", "4.0")
+        from gi.repository import GdkX11
+        return GdkX11.X11Surface.get_xid(self.get_surface())
+
     def _center(self):
         try:
-            gi.require_version("GdkX11", "4.0")
-            from gi.repository import GdkX11
             import x11util
             surface = self.get_surface()
-            xid = GdkX11.X11Surface.get_xid(surface)
+            xid = self._xid()
             w, h = surface.get_width(), surface.get_height()  # includes the shadow margin
-            monitors = list(self.get_display().get_monitors())
-            geo = monitors[0].get_geometry()
-            pos = x11util.pointer_position()
-            if pos:
-                for m in monitors:
-                    g = m.get_geometry()
-                    if g.x <= pos[0] < g.x + g.width and g.y <= pos[1] < g.y + g.height:
-                        geo = g
-                        break
-            x11util.move_window(xid, geo.x + (geo.width - w) // 2, geo.y + (geo.height - h) // 2)
+            monitors = [m.get_geometry() for m in self.get_display().get_monitors()]
+            saved = self.app.config["popup_position"]
+            if saved and any(g.x <= saved[0] + w // 2 < g.x + g.width and
+                             g.y <= saved[1] + h // 2 < g.y + g.height for g in monitors):
+                x, y = saved  # where the user dragged it last time (still on a screen)
+            else:
+                geo = monitors[0]
+                pos = x11util.pointer_position()
+                if pos:
+                    for g in monitors:
+                        if g.x <= pos[0] < g.x + g.width and g.y <= pos[1] < g.y + g.height:
+                            geo = g
+                            break
+                x, y = geo.x + (geo.width - w) // 2, geo.y + (geo.height - h) // 2
+            x11util.move_window(xid, x, y)
+            self._placed = (x, y)
         except Exception as ex:  # never let positioning break the popup
-            print("centering failed:", ex, flush=True)
+            print("positioning failed:", ex, flush=True)
         GLib.timeout_add(40, lambda: (self.set_opacity(1), False)[1])
         return False
+
+    def set_visible(self, visible):
+        if not visible and self.get_visible():
+            self._remember_position()
+        super().set_visible(visible)
+
+    def _remember_position(self):
+        """If the user dragged the popup somewhere else, open it there next time."""
+        try:
+            import x11util
+            pos = x11util.window_position(self._xid())
+            if pos and self._placed and (abs(pos[0] - self._placed[0]) > 4 or
+                                         abs(pos[1] - self._placed[1]) > 4):
+                self.app.config["popup_position"] = list(pos)
+        except Exception as ex:
+            print("could not read window position:", ex, flush=True)
+
+    def _reset_position(self):
+        self.app.config["popup_position"] = None
+        self.sync_settings()
+        self._center()
 
     def rebuild(self):
         keep = self.listbox.get_selected_row()

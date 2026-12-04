@@ -12,6 +12,7 @@ DEFAULTS = {
     "auto_paste": True,        # paste into the previous window after choosing an item
     "paste_keys": "ctrl+v",    # ctrl+v | ctrl+shift+v | shift+insert
     "max_text_bytes": 1048576, # texts larger than this are not stored
+    "popup_position": None,    # [x, y] where the user last dragged the popup, or None = centre
 }
 
 

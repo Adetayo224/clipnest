@@ -49,3 +49,17 @@ def move_window(xid, x, y):
     lib.XMoveWindow(_dpy, xid, int(x), int(y))
     lib.XFlush(_dpy)
     return True
+
+
+def window_position(xid):
+    """Top-left corner of the window in root (screen) coordinates, or None."""
+    lib = _xlib()
+    if not lib:
+        return None
+    lib.XTranslateCoordinates.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong,
+                                          ctypes.c_int, ctypes.c_int, ctypes.c_void_p,
+                                          ctypes.c_void_p, ctypes.c_void_p]
+    x, y, child = ctypes.c_int(), ctypes.c_int(), ctypes.c_ulong()
+    ok = lib.XTranslateCoordinates(_dpy, xid, lib.XDefaultRootWindow(_dpy), 0, 0,
+                                   ctypes.byref(x), ctypes.byref(y), ctypes.byref(child))
+    return (x.value, y.value) if ok else None
