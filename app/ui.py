@@ -100,6 +100,7 @@ class PopupWindow(Adw.ApplicationWindow):
         self.app = app
         self.add_css_class("clipman")
         self.dirty = True
+        self._clear_timer = 0  # set while "Clear all" waits for a second click
 
         provider = Gtk.CssProvider()
         provider.load_from_string(CSS)
@@ -173,10 +174,10 @@ class PopupWindow(Adw.ApplicationWindow):
 
         head = Gtk.Box(margin_start=4, margin_end=8)
         head.append(Gtk.Label(label="Recent", css_classes=["section-title"], hexpand=True, xalign=0))
-        clear = Gtk.Button(label="Clear all", css_classes=["flat"], focusable=False,
-                           tooltip_text="Remove everything except pinned items")
-        clear.connect("clicked", lambda *_: self.clear_all())
-        head.append(clear)
+        self.clear_btn = Gtk.Button(label="Clear all", css_classes=["flat"], focusable=False,
+                                    tooltip_text="Remove everything except pinned items")
+        self.clear_btn.connect("clicked", lambda *_: self._on_clear_clicked())
+        head.append(self.clear_btn)
         page.append(head)
 
         self.listbox = Gtk.ListBox(css_classes=["clip-list"], activate_on_single_click=True,
@@ -291,10 +292,19 @@ class PopupWindow(Adw.ApplicationWindow):
 
         self.limit_row = Adw.SpinRow.new_with_range(5, 2000, 5)
         self.limit_row.set_title("History limit")
-        self.limit_row.set_subtitle("Pinned items don't count")
+        self.limit_row.set_subtitle("Pinned items don't count. Extra items are removed "
+                                    "when the popup closes")
         self.limit_row.connect("notify::value",
                                lambda r, _p: self.app.set_config("history_limit", int(r.get_value())))
         group.add(self.limit_row)
+
+        self.expire_row = Adw.SpinRow.new_with_range(0, 365, 1)
+        self.expire_row.set_title("Forget after (days)")
+        self.expire_row.set_subtitle("Delete items not used for this long. 0 = never. "
+                                     "Pinned items are kept")
+        self.expire_row.connect("notify::value",
+                                lambda r, _p: self.app.set_config("expire_days", int(r.get_value())))
+        group.add(self.expire_row)
 
         self.position_row = Adw.ActionRow(title="Position")
         self.center_btn = Gtk.Button(label="Center", valign=Gtk.Align.CENTER,
@@ -315,6 +325,7 @@ class PopupWindow(Adw.ApplicationWindow):
         self.autopaste_row.set_active(bool(cfg["auto_paste"]))
         self.key_buttons.get(cfg["paste_keys"], self.key_buttons["ctrl+v"]).set_active(True)
         self.limit_row.set_value(cfg["history_limit"])
+        self.expire_row.set_value(cfg["expire_days"])
         self.banner.set_revealed(bool(cfg["paused"]))
         moved = cfg["popup_position"] is not None
         self.position_row.set_subtitle("Opens where you last moved it" if moved
@@ -350,6 +361,7 @@ class PopupWindow(Adw.ApplicationWindow):
         if self.dirty:
             self.rebuild()
         self.search.set_text("")
+        self._disarm_clear()
         self.emoji_info["entry"].set_text("")
         self.sync_settings()
         self.tabs["clipboard"].set_active(True)
@@ -393,9 +405,12 @@ class PopupWindow(Adw.ApplicationWindow):
         return False
 
     def set_visible(self, visible):
-        if not visible and self.get_visible():
+        closing = not visible and self.get_visible()
+        if closing:
             self._remember_position()
         super().set_visible(visible)
+        if closing:
+            self.app.enforce_limits()  # e.g. a lowered History limit takes effect now
 
     def _remember_position(self):
         """If the user dragged the popup somewhere else, open it there next time."""
@@ -531,6 +546,28 @@ class PopupWindow(Adw.ApplicationWindow):
             nxt.grab_focus()
         else:
             self.search.grab_focus()
+
+    def _on_clear_clicked(self):
+        """First click asks for confirmation; a second click within 4 s clears."""
+        if self._clear_timer:
+            self._disarm_clear()
+            self.clear_all()
+            return
+        self.clear_btn.set_label("Click again to clear")
+        self.clear_btn.add_css_class("destructive-action")
+        self._clear_timer = GLib.timeout_add(4000, self._clear_timed_out)
+
+    def _clear_timed_out(self):
+        self._clear_timer = 0  # this source is finishing; don't remove it again
+        return self._disarm_clear()
+
+    def _disarm_clear(self):
+        if self._clear_timer:
+            GLib.source_remove(self._clear_timer)
+            self._clear_timer = 0
+        self.clear_btn.set_label("Clear all")
+        self.clear_btn.remove_css_class("destructive-action")
+        return False
 
     def clear_all(self):
         self.app.storage.clear_unpinned()

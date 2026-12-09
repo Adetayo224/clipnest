@@ -20,7 +20,7 @@ Keeps a history of text and images, with built-in emoji and symbol pickers. Simi
 - **Pin favourites**: pinned items stay at the top and are never deleted automatically.
 - **Search**: just start typing to filter your history.
 - **Emoji and symbols**: pick from tabs. Your clipboard is restored afterwards.
-- **Private by design**: everything stays on your computer. Passwords copied from password managers (KeePassXC, Bitwarden, 1Password…) are **never** saved.
+- **Private by design**: everything stays on your computer, readable only by you. Deleted items are wiped from the database, and you can have old items forgotten automatically. Passwords that a password manager marks as secret are skipped **when the desktop passes that mark along**; GNOME on Wayland currently doesn't, so **pause history before copying passwords** (see [Privacy](#privacy)).
 - **Lightweight**: one small Python/GTK4 background service. It starts when you log in and restarts itself if it crashes.
 - **No duplicates**: copying the same thing again moves it to the top.
 
@@ -66,11 +66,14 @@ cd clipnest
 
 The installer will:
 
-1. Install the packages it needs (`python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`, `python3-evdev`…). This asks for your password.
-2. Allow automatic pasting (a small `udev` rule for `/dev/uinput`).
-3. Copy the app to `~/.local/share/clipboard-manager/`.
-4. Start a background service that runs every time you log in.
-5. Bind **`Super + V`** to the clipboard popup.
+1. Ask whether to enable **automatic pasting** (see the note below).
+2. Install the packages it needs (`python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`, plus `python3-evdev` for auto-paste). This asks for your password.
+3. If you said yes to auto-paste: allow it with a small `udev` rule for `/dev/uinput`.
+4. Copy the app to `~/.local/share/clipboard-manager/`.
+5. Start a background service that runs every time you log in.
+6. Bind **`Super + V`** to the clipboard popup.
+
+> **About automatic pasting:** to paste into the window you were using, ClipNest needs a virtual keyboard (`/dev/uinput`). Allowing that lets **any** program running as you simulate key presses in any window, not only ClipNest. If you say no, picking an item copies it and you press `Ctrl + V` yourself. You can change your mind later with `./install.sh --auto-paste` or `./install.sh --no-auto-paste`.
 
 When it finishes you will see:
 
@@ -80,7 +83,7 @@ When it finishes you will see:
 
 ### Step 5: Log out and back in (recommended)
 
-This makes sure automatic pasting works. Until you do, ClipNest copies the item and shows a *"Copied, press Ctrl+V"* notification instead.
+If you enabled automatic pasting, this makes sure it works. Until you do, ClipNest copies the item and shows a *"Copied, press Ctrl+V"* notification instead.
 
 ### Step 6: Try it
 
@@ -103,6 +106,7 @@ You can also open it from your apps menu: search for **Clipboard History**.
 | Move between items | **↑ / ↓** |
 | Paste an item | **Enter** or click it |
 | Delete an item | **Delete** key or the trash button |
+| Clear history | **Clear all**, then click again within 4 seconds to confirm (pinned items stay) |
 | Pin / unpin | pin button or **Ctrl + P** |
 | Search | just start typing |
 | Close | **Esc** or click outside |
@@ -124,7 +128,8 @@ Click the gear button in the popup to:
 - **Pause history**: stop recording for a while (e.g. when copying sensitive data).
 - **Paste automatically**: turn auto-paste on or off.
 - **Paste with**: `Ctrl+V` (default), `Ctrl+Shift+V` (best if you mostly paste into **terminals**) or `Shift+Insert`.
-- **History limit**: how many items to keep (default 100; pinned items don't count).
+- **History limit**: how many items to keep (default 100; pinned items don't count). If you lower it, the extra items are removed when the popup closes.
+- **Forget after (days)**: delete items you haven't used for this many days (default 0 = never; pinned items are kept).
 - **Position**: click **Center** to put the popup back in the middle of the screen after you have moved it.
 
 ### Command line
@@ -216,6 +221,21 @@ Open an [issue](https://github.com/Adetayo224/clipnest/issues) and include the o
 | Saved images | `~/.local/share/clipboard-manager/data/images/` |
 | Settings | `~/.config/clipboard-manager/config.json` |
 | Background service | `~/.config/systemd/user/clipboard-manager.service` |
+
+Only your user can read these folders and files. Settings that have no switch in the popup can be changed in `config.json` (restart with `clipboard-manager --restart` afterwards):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `max_text_bytes` | 1048576 (1 MiB) | longer texts are not saved |
+| `max_image_bytes` | 20971520 (20 MiB) | larger images (as PNG) are not saved |
+| `max_image_storage_mb` | 500 | total space for images; the oldest unpinned images are removed first |
+
+## Privacy
+
+- Your history never leaves your computer. The data and settings folders are readable only by you (`700`/`600`).
+- Deleted items are overwritten in the database (`secure_delete`), not just unlinked. Image files are deleted normally; on SSDs nothing can guarantee they are physically erased.
+- **Passwords:** KeePassXC and some other password managers mark copied passwords as secret, and ClipNest skips anything marked this way. On **GNOME Wayland** the compositor strips that mark before ClipNest sees it (checked on Ubuntu 24.04), so **pause history** in Settings before copying passwords (the **Resume** button turns it back on), or delete them afterwards with the **Delete** key.
+- Set **Forget after (days)** so old items don't pile up.
 
 ## How it works (for the curious)
 

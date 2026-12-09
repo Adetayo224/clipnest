@@ -12,6 +12,9 @@ DEFAULTS = {
     "auto_paste": True,        # paste into the previous window after choosing an item
     "paste_keys": "ctrl+v",    # ctrl+v | ctrl+shift+v | shift+insert
     "max_text_bytes": 1048576, # texts larger than this are not stored
+    "max_image_bytes": 20971520,   # images (as PNG) larger than this are not stored
+    "max_image_storage_mb": 500,   # total disk space for images; oldest unpinned go first
+    "expire_days": 0,          # forget unpinned items not used for this many days (0 = never)
     "popup_position": None,    # [x, y] where the user last dragged the popup, or None = centre
 }
 
@@ -29,15 +32,20 @@ class Config:
             self.save()
         except (OSError, ValueError) as e:
             print(f"config: could not read {CONFIG_FILE}: {e}", flush=True)
-        try:
-            self.data["history_limit"] = max(1, int(self.data["history_limit"]))
-        except (TypeError, ValueError):
-            self.data["history_limit"] = DEFAULTS["history_limit"]
+        for key, low in (("history_limit", 1), ("max_text_bytes", 1), ("max_image_bytes", 1),
+                         ("max_image_storage_mb", 1), ("expire_days", 0)):
+            try:
+                self.data[key] = max(low, int(self.data[key]))
+            except (TypeError, ValueError):
+                self.data[key] = DEFAULTS[key]
 
     def save(self):
-        os.makedirs(CONFIG_DIR, exist_ok=True)
+        os.makedirs(CONFIG_DIR, mode=0o700, exist_ok=True)
+        os.chmod(CONFIG_DIR, 0o700)
         tmp = CONFIG_FILE + ".tmp"
-        with open(tmp, "w") as f:
+        # private to the user: the file reveals e.g. whether history is paused
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            os.fchmod(f.fileno(), 0o600)  # in case a stale .tmp file was left behind
             json.dump(self.data, f, indent=2)
             f.write("\n")
         os.replace(tmp, CONFIG_FILE)
