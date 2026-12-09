@@ -14,6 +14,7 @@ import signal
 import sys
 
 os.environ["GDK_BACKEND"] = "x11"
+os.umask(0o077)  # everything we write (history, images, settings) is private to the user
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import gi  # noqa: E402
@@ -35,6 +36,7 @@ SENSITIVE_MIMES = {"x-kde-passwordmanagerhint", "application/x-nspasteboard-conc
 TEXT_MIMES = ("text/plain", "UTF8_STRING", "STRING", "TEXT", "COMPOUND_TEXT")
 PASTE_DELAY_MS = 220     # time for GNOME to give focus back to the previous window
 RESTORE_DELAY_MS = 1500  # after inserting an emoji, put the previous clipboard back
+LIMITS_INTERVAL_S = 3600  # also apply the "forget after N days" setting while running
 
 
 def log(*a):
@@ -58,7 +60,8 @@ class ClipboardManager(Adw.Application):
         self.hold()  # stay alive with no windows (daemon)
         self.config = Config()
         self.storage = Storage()
-        self.storage.trim(self.config["history_limit"])
+        self.enforce_limits()
+        GLib.timeout_add_seconds(LIMITS_INTERVAL_S, lambda: (self.enforce_limits(), True)[1])
         self.paster = Paster()
         log(f"clipboard-manager started; auto-paste: "
             f"{'ready' if self.paster.available else self.paster.error}")
@@ -131,7 +134,8 @@ class ClipboardManager(Adw.Application):
         if len(text.encode("utf-8", "surrogatepass")) > self.config["max_text_bytes"]:
             log("skipped very large text")
             return
-        self.storage.add_text(text, self.config["history_limit"])
+        self.storage.add_text(text)
+        self.enforce_limits()
         self._changed()
 
     def _got_texture(self, cb, result, token):
@@ -143,8 +147,11 @@ class ClipboardManager(Adw.Application):
         if token != self._pending or texture is None:
             return
         png = texture.save_to_png_bytes().get_data()
+        if len(png) > self.config["max_image_bytes"]:
+            log(f"skipped very large image ({len(png) // 1048576} MiB)")
+            return
         if self.storage.has_hash(Storage.image_hash(png)):
-            self.storage.add_image(png, b"", self.config["history_limit"])  # just bumps it
+            self.storage.add_image(png, b"")  # just bumps it
         else:
             loader = GdkPixbuf.PixbufLoader.new_with_type("png")
             loader.write(png)
@@ -155,7 +162,8 @@ class ClipboardManager(Adw.Application):
             thumb = pb.scale_simple(max(1, int(w * scale)), max(1, int(h * scale)),
                                     GdkPixbuf.InterpType.BILINEAR)
             ok, buf = thumb.save_to_bufferv("png", [], [])
-            self.storage.add_image(png, bytes(buf), self.config["history_limit"])
+            self.storage.add_image(png, bytes(buf))
+        self.enforce_limits()
         self._changed()
 
     def _changed(self):
@@ -179,15 +187,25 @@ class ClipboardManager(Adw.Application):
         self.window.show_page("settings")
 
     def set_config(self, key, value):
+        # Limits are not applied here: stepping the History limit down and back up
+        # in Settings must not delete anything. They apply when the popup closes.
         if self.config[key] != value:
             self.config[key] = value
-            if key == "history_limit":
-                self.storage.trim(value)
+
+    def enforce_limits(self):
+        cfg = self.config
+        removed = (self.storage.trim(cfg["history_limit"])
+                   + self.storage.expire(cfg["expire_days"])
+                   + self.storage.trim_images(cfg["max_image_storage_mb"] * 1048576))
+        if removed:
+            log(f"removed {removed} old item(s) to stay within the limits")
+            if self.window:
                 self.window.dirty = True
 
     def set_paused(self, paused):
         self.set_config("paused", bool(paused))
-        self.window.sync_settings()
+        if self.window:  # None while the window is still being built at start-up
+            self.window.sync_settings()
 
     def set_clipboard(self, item):
         if item.kind == "text":
@@ -205,16 +223,70 @@ class ClipboardManager(Adw.Application):
         self._paste_or_notify()
 
     def insert_char(self, ch, from_emoji=False):
-        previous = self.storage.latest()
-        self.clipboard.set(ch)
         if from_emoji:
             recent = [c for c in self.storage.kv_get("recent_emoji", []) if c != ch]
             self.storage.kv_set("recent_emoji", ([ch] + recent)[:16])
             self.window.refresh_recent_emoji()
         self.window.set_visible(False)
-        if self._paste_or_notify() and previous is not None:
+        self._snapshot_clipboard(lambda saved: self._insert_now(ch, saved))
+
+    def _insert_now(self, ch, saved):
+        self.clipboard.set(ch)
+        inserted = self.clipboard.get_content()
+        if self._paste_or_notify() and saved is not None:
             # Like Windows, inserting an emoji/symbol should not replace your clipboard.
-            GLib.timeout_add(RESTORE_DELAY_MS, lambda: (self.set_clipboard(previous), False)[1])
+            def restore():
+                # only if nothing else was copied in the meantime
+                if self.clipboard.get_content() == inserted:
+                    self.clipboard.set_content(saved)
+                return False
+            GLib.timeout_add(RESTORE_DELAY_MS, restore)
+
+    def _snapshot_clipboard(self, done):
+        """Call done(provider) with a copy of what is on the clipboard right now, or None.
+
+        This is the real clipboard, not the newest history item: it may hold something
+        that was never saved (a password, or anything copied while history was paused).
+        """
+        cb = self.clipboard
+        if cb.is_local():
+            done(cb.get_content())  # we put it there; reuse it as is
+            return
+        mimes = list(cb.get_formats().get_mime_types() or [])
+        marks = [m for m in mimes if m.lower() in SENSITIVE_MIMES]
+
+        def finish(provider):
+            if provider is not None and marks:
+                # keep the password manager's "don't save this" flag on the restored copy
+                flags = [Gdk.ContentProvider.new_for_bytes(m, GLib.Bytes.new(b"secret"))
+                         for m in marks]
+                provider = Gdk.ContentProvider.new_union([provider] + flags)
+            done(provider)
+
+        def got_text(source, result, *_):
+            try:
+                text = source.read_text_finish(result)
+            except GLib.Error as e:
+                log("could not save the clipboard before inserting:", e.message)
+                text = None
+            finish(Gdk.ContentProvider.new_for_value(GObject.Value(GObject.TYPE_STRING, text))
+                   if text is not None else None)
+
+        def got_texture(source, result, *_):
+            try:
+                texture = source.read_texture_finish(result)
+            except GLib.Error as e:
+                log("could not save the clipboard before inserting:", e.message)
+                texture = None
+            finish(Gdk.ContentProvider.new_for_value(GObject.Value(Gdk.Texture, texture))
+                   if texture is not None else None)
+
+        if any(m.startswith(TEXT_MIMES) for m in mimes):
+            cb.read_text_async(None, got_text)
+        elif any(m.startswith("image/") for m in mimes):
+            cb.read_texture_async(None, got_texture)
+        else:
+            done(None)  # empty, or something we can't copy back (e.g. files)
 
     def _paste_or_notify(self):
         if not self.config["auto_paste"]:
